@@ -205,7 +205,7 @@ async function confirmDialog() {
 // ── 동작 ─────────────────────────────────────────────────
 onMounted(() => {
   store.closeBoard()
-  void store.refreshBoards()
+  void store.loadBoardsWithSample()
   void store.refreshTemplates()
   document.addEventListener('pointerdown', onDocDown)
 })

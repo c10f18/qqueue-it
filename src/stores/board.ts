@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { createDexieRepo, type BoardRepo, type BoardSummary } from '../db/repo'
+import { browserSeedFlag, seedSampleOnce } from '../db/seed'
 import {
   cloneBoardData,
   exportBackup,
@@ -131,6 +132,13 @@ export const useBoardStore = defineStore('board', () => {
 
   const canUndo = computed(() => historyState.value.cursor > 0)
   const canRedo = computed(() => historyState.value.cursor < historyState.value.length - 1)
+
+  /** 처음 접속했으면 예시 보드를 넣는다(한 번만). 그 뒤 목록을 새로 읽는다. */
+  async function loadBoardsWithSample() {
+    await saveQueue
+    await seedSampleOnce(repo, browserSeedFlag)
+    await refreshBoards()
+  }
 
   async function refreshBoards() {
     await saveQueue
@@ -313,6 +321,7 @@ export const useBoardStore = defineStore('board', () => {
     canUndo,
     canRedo,
     refreshBoards,
+    loadBoardsWithSample,
     refreshTemplates,
     cloneBoard,
     saveAsTemplate,
