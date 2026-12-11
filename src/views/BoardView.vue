@@ -6,6 +6,7 @@ import ListView from '../components/ListView.vue'
 import QueueGraph from '../components/QueueGraph.vue'
 import Timetable from '../components/Timetable.vue'
 import { DOCK_LAYOUTS, LAYOUTS, defaultLayout, type EditLayout } from '../composables/editLayout'
+import { showNotice } from '../composables/notice'
 import { navigate } from '../composables/useRoute'
 import {
   DomainError,
@@ -61,9 +62,10 @@ function resetAll() {
 const menuOpen = ref(false)
 const viewGraph = ref<InstanceType<typeof QueueGraph> | null>(null)
 const importInput = ref<HTMLInputElement | null>(null)
-type ExportKind = 'json' | 'xlsx' | 'pdf' | 'png' | 'svg'
+type ExportKind = 'json' | 'json-copy' | 'xlsx' | 'pdf' | 'png' | 'svg'
 const EXPORTS: { kind: ExportKind; label: string; hint: string }[] = [
   { kind: 'json', label: 'JSON', hint: '보드 전체' },
+  { kind: 'json-copy', label: 'JSON 복사', hint: '클립보드로' },
   { kind: 'xlsx', label: 'Excel', hint: '작업 목록 표' },
   { kind: 'pdf', label: 'PDF', hint: '큐 그래프 이미지' },
   { kind: 'png', label: 'PNG', hint: '큐 그래프 이미지' },
@@ -90,6 +92,13 @@ async function doExport(kind: ExportKind) {
     if (kind === 'json') {
       const text = JSON.stringify(exportBoard(board), null, 2)
       saveBlob(new Blob([text], { type: 'application/json' }), `${name}.json`)
+    } else if (kind === 'json-copy') {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(exportBoard(board), null, 2))
+      } catch {
+        throw new Error('클립보드에 복사하지 못했습니다.')
+      }
+      showNotice('클립보드에 복사되었습니다')
     } else if (kind === 'xlsx') {
       saveBlob(boardToXlsx(board), `${name}.xlsx`)
     } else if (kind === 'svg') {
