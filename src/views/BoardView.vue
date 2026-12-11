@@ -6,7 +6,7 @@ import ListView from '../components/ListView.vue'
 import QueueGraph from '../components/QueueGraph.vue'
 import Timetable from '../components/Timetable.vue'
 import { DOCK_LAYOUTS, LAYOUTS, defaultLayout, type EditLayout } from '../composables/editLayout'
-import { showNotice } from '../composables/notice'
+import { copyText } from '../composables/notice'
 import { navigate } from '../composables/useRoute'
 import {
   DomainError,
@@ -93,12 +93,7 @@ async function doExport(kind: ExportKind) {
       const text = JSON.stringify(exportBoard(board), null, 2)
       saveBlob(new Blob([text], { type: 'application/json' }), `${name}.json`)
     } else if (kind === 'json-copy') {
-      try {
-        await navigator.clipboard.writeText(JSON.stringify(exportBoard(board), null, 2))
-      } catch {
-        throw new Error('클립보드에 복사하지 못했습니다.')
-      }
-      showNotice('클립보드에 복사되었습니다')
+      await copyText(JSON.stringify(exportBoard(board), null, 2))
     } else if (kind === 'xlsx') {
       saveBlob(boardToXlsx(board), `${name}.xlsx`)
     } else if (kind === 'svg') {
@@ -164,7 +159,7 @@ function onDocDown(e: PointerEvent) {
   const target = e.target as HTMLElement
   if (menuOpen.value && !target.closest('.menu-wrap')) menuOpen.value = false
   if (!panel.value) return
-  if (target.closest('.side-panel .dialog, [data-panel-toggle]')) return
+  if (target.closest('.side-panel .dialog, [data-panel-toggle], [data-panel-keep]')) return
   panel.value = null
 }
 function togglePanel(name: 'settings') {
@@ -303,7 +298,7 @@ onUnmounted(() => {
         <button class="icon-btn" :disabled="!store.canUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" @click="store.undo()"><AppIcon name="undo" /></button>
         <button class="icon-btn" :disabled="!store.canRedo" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행" @click="store.redo()"><AppIcon name="redo" /></button>
 
-        <button class="btn" data-panel-toggle title="테마·그래프·작업·라벨·라인·레이아웃 설정" @click="togglePanel('settings')"><AppIcon name="settings" /> 설정</button>
+        <button class="btn" data-panel-toggle title="테마·그래프·작업·라벨·라인·레이아웃·JSON 설정" @click="togglePanel('settings')"><AppIcon name="settings" /> 설정</button>
 
         <span v-if="inactiveLanes.length" class="inactive">
           <span class="muted">숨긴 카테고리</span>
