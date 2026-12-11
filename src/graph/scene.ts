@@ -5,6 +5,16 @@ import { LABEL_SIZE, NAME_LABEL_GROUP_ID, isCompleted, labelAngle } from '../dom
 import type { DoneMark, EdgeHead, LabelGroup, TaskNode } from '../domain'
 import { fontOption } from './labelFont'
 
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null
+
+/** 아이콘을 고르지 않은 노드에 넣을 글자: 공백을 뺀 이름의 첫 글자 하나(이모지·결합 문자도 한 글자로 본다). */
+export function initialOf(name: string): string {
+  const text = name.replace(/\s+/g, '')
+  if (!text) return ''
+  if (segmenter) for (const { segment } of segmenter.segment(text)) return segment
+  return Array.from(text)[0]
+}
+
 export type Shape =
   | { kind: 'circle'; x: number; y: number; r: number; fill?: string; stroke?: string; width?: number; opacity?: number }
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; stroke: string; width: number }
@@ -201,7 +211,7 @@ export function buildScene(input: SceneInput): Shape[] {
       } else if (done && input.doneMark === 'image' && input.doneImage) {
         shapes.push({ kind: 'image', src: input.doneImage, x: p.x, y: p.y, r: r * 0.66 })
       }
-      const glyph = done ? (DONE_GLYPHS[input.doneMark] ?? '') : n.image ? '' : (n.icon ?? '')
+      const glyph = done ? (DONE_GLYPHS[input.doneMark] ?? '') : n.image ? '' : n.icon || initialOf(n.name)
       if (glyph) {
         shapes.push({
           kind: 'text',
