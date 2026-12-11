@@ -1,5 +1,6 @@
 export * from './types'
 export { cleanLegacy } from './migrate'
+export { createSampleBoard, SAMPLE_BOARD_NAME } from './sample'
 export { DomainError, sortedLanes, slotIndex, cellNode } from './core'
 export type { DomainErrorCode } from './core'
 export { createBoardData, renameBoard, setGraphStyle, setListStyle, setPercentMode } from './board'
