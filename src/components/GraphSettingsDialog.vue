@@ -1,7 +1,7 @@
 <script lang="ts">
 import { ref } from 'vue'
 
-type SettingsTab = 'theme' | 'graph' | 'node' | 'label' | 'line' | 'layout'
+type SettingsTab = 'theme' | 'graph' | 'node' | 'label' | 'line' | 'layout' | 'json'
 // 패널을 닫았다 열어도 마지막에 보던 탭에서 이어지도록 컴포넌트 밖에 둔다.
 const tab = ref<SettingsTab>('theme')
 </script>
@@ -28,6 +28,7 @@ import { DOCK_LAYOUTS, FULL_LAYOUTS, defaultLayout, type EditLayout } from '../c
 import { useBoardStore } from '../stores/board'
 import AlignControls from './AlignControls.vue'
 import ColorPicker from './ColorPicker.vue'
+import JsonEditPanel from './JsonEditPanel.vue'
 import LabelGroupsEditor from './LabelGroupsEditor.vue'
 
 // 보드의 모든 표시 설정. 범위별로 탭을 나눈다: 테마 / 그래프(표시·정렬) / 노드 / 라인.
@@ -36,13 +37,14 @@ import LabelGroupsEditor from './LabelGroupsEditor.vue'
 const props = defineProps<{ data: BoardData; layout: EditLayout }>()
 const emit = defineEmits<{ close: []; aligned: []; 'update:layout': [value: EditLayout] }>()
 
-const TABS: { id: SettingsTab; label: string; hint: string }[] = [
+const TABS: { id: SettingsTab; label: string; hint: string; icon?: 'code' }[] = [
   { id: 'theme', label: '테마', hint: '보기 모드의 테마와 방식' },
   { id: 'graph', label: '그래프', hint: '그래프 표시 속성과 정렬' },
   { id: 'node', label: '작업', hint: '작업 크기·완료 표시' },
   { id: 'label', label: '라벨', hint: '작업 라벨 그룹' },
   { id: 'line', label: '라인', hint: '연결 화살표' },
   { id: 'layout', label: '레이아웃', hint: '수정 화면의 그래프·카드 배치' },
+  { id: 'json', label: '개발자 모드', hint: '개발자 모드: 보드를 JSON으로 복사·고쳐서 적용', icon: 'code' },
 ]
 const LAYOUT_GROUPS = [
   { title: '그래프 위치', items: DOCK_LAYOUTS },
@@ -51,7 +53,7 @@ const LAYOUT_GROUPS = [
 
 // 탭마다 왼쪽 아래에 놓는 "기본값으로": 지금 탭의 내용만 되돌린다.
 const RESET_TEXT = '기본값으로 되돌립니다'
-const RESET_HINT: Record<SettingsTab, string> = {
+const RESET_HINT: Record<Exclude<SettingsTab, 'json'>, string> = {
   theme: RESET_TEXT,
   graph: RESET_TEXT,
   node: RESET_TEXT,
@@ -68,9 +70,37 @@ function resetTab() {
   } else if (tab.value === 'node') set({ nodeSize: undefined, doneColor: undefined, doneMark: undefined, doneImage: undefined })
   else if (tab.value === 'label') store.apply((d) => resetLabelGroupStyles(d))
   else if (tab.value === 'line') set({ edgeColor: undefined, edgeHead: undefined, edgeHeadSize: undefined, edgeWidth: undefined })
-  else emit('update:layout', defaultLayout())
+  else if (tab.value === 'layout') emit('update:layout', defaultLayout())
 }
 const store = useBoardStore()
+
+// 개발자 모드 탭의 패널 폭: 왼쪽 가장자리를 끌어 바꾸고, 이 기기에 기억한다.
+const DEV_WIDTH_KEY = 'qqueue.devPanelWidth'
+const devWidth = ref(560)
+try {
+  const saved = Number(localStorage.getItem(DEV_WIDTH_KEY))
+  if (saved) devWidth.value = saved
+} catch {
+  // 기억하지 못해도 기본 폭으로 쓴다.
+}
+function setDevWidth(value: number) {
+  devWidth.value = Math.round(Math.min(window.innerWidth - 32, Math.max(380, value)))
+  try {
+    localStorage.setItem(DEV_WIDTH_KEY, String(devWidth.value))
+  } catch {
+    // 기억하지 못해도 동작에는 지장이 없다.
+  }
+}
+const devResizing = ref(false)
+function devResizeStart(e: PointerEvent) {
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  devResizing.value = true
+}
+function devResizeMove(e: PointerEvent) {
+  if (!devResizing.value) return
+  const right = (e.currentTarget as HTMLElement).closest('.dialog')!.getBoundingClientRect().right
+  setDevWidth(right - e.clientX)
+}
 
 const style = computed<GraphStyle>(() => props.data.board.settings.graph ?? {})
 const percentMode = computed(() => props.data.board.settings.percent === true)
@@ -134,7 +164,23 @@ const HEADS: { value: EdgeHead; glyph: string; label: string }[] = [
 
 <template>
   <div class="overlay side-panel">
-    <div class="dialog" role="dialog" aria-label="설정">
+    <div class="dialog" :class="{ dev: tab === 'json' }" :style="tab === 'json' ? { width: devWidth + 'px' } : undefined" role="dialog" aria-label="설정">
+      <!-- 개발자 모드 탭만 왼쪽 가장자리를 끌어 폭을 바꿀 수 있다 -->
+      <div
+        v-if="tab === 'json'"
+        class="dev-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="설정 패널 폭 조절"
+        title="끌어서 폭 조절"
+        tabindex="0"
+        @pointerdown.prevent="devResizeStart"
+        @pointermove="devResizeMove"
+        @pointerup="devResizing = false"
+        @pointercancel="devResizing = false"
+        @keydown.left.prevent="setDevWidth(devWidth + 40)"
+        @keydown.right.prevent="setDevWidth(devWidth - 40)"
+      />
       <h2>설정</h2>
 
       <div class="tabs" role="tablist" aria-label="설정 분류">
@@ -146,9 +192,11 @@ const HEADS: { value: EdgeHead; glyph: string; label: string }[] = [
           :class="{ on: tab === t.id }"
           :aria-selected="tab === t.id"
           :title="t.hint"
+          :aria-label="t.icon ? t.label : undefined"
           @click="tab = t.id"
         >
-          {{ t.label }}
+          <AppIcon v-if="t.icon" :name="t.icon" :size="18" />
+          <template v-else>{{ t.label }}</template>
         </button>
       </div>
 
@@ -337,6 +385,11 @@ const HEADS: { value: EdgeHead; glyph: string; label: string }[] = [
 
       </div>
 
+      <!-- JSON: 보드 전체를 JSON으로 복사하고, 고친 JSON을 붙여넣어 적용한다 -->
+      <div v-else-if="tab === 'json'" role="tabpanel">
+        <JsonEditPanel :data="data" />
+      </div>
+
       <!-- 레이아웃: 수정 화면에서 그래프와 카드를 놓는 방식 -->
       <div v-else role="tabpanel">
         <div v-for="group in LAYOUT_GROUPS" :key="group.title" class="field">
@@ -365,9 +418,13 @@ const HEADS: { value: EdgeHead; glyph: string; label: string }[] = [
       </div>
 
       <div class="actions">
-        <button type="button" class="btn" :title="RESET_HINT[tab]" @click="resetTab">기본값으로</button>
-        <span style="flex: 1" />
-        <button type="button" class="btn primary" @click="emit('close')">닫기</button>
+        <!-- JSON 탭은 검사 안내와 적용 버튼을 이 자리(닫기 왼쪽)에 넣는다 -->
+        <div v-if="tab === 'json'" id="settings-json-actions" class="json-actions" />
+        <template v-else>
+          <button type="button" class="btn" :title="RESET_HINT[tab]" @click="resetTab">기본값으로</button>
+          <span style="flex: 1" />
+        </template>
+        <button type="button" class="btn" :class="{ primary: tab !== 'json' }" @click="emit('close')">닫기</button>
       </div>
     </div>
   </div>
@@ -387,6 +444,29 @@ const HEADS: { value: EdgeHead; glyph: string; label: string }[] = [
   border: 1px solid var(--border);
   pointer-events: auto;
 }
+.json-actions {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.dialog.dev {
+  position: relative;
+  max-width: 100%;
+}
+.dev-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.dev-resizer:hover,
+.dev-resizer:focus-visible {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  outline: none;
+}
 section {
   margin-top: 16px;
   padding-top: 12px;
@@ -395,7 +475,7 @@ section {
 /* 범위별 탭 */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(6, auto);
+  grid-template-columns: repeat(6, auto) 40px;
   margin-bottom: 14px;
   border: 1px solid var(--border);
   border-radius: 8px;

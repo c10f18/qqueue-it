@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, watch } from 'vue'
+import { notice } from './composables/notice'
 import { useRoute } from './composables/useRoute'
 import { useBoardStore } from './stores/board'
 import BoardListView from './views/BoardListView.vue'
@@ -53,6 +54,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   </div>
 
   <div v-if="store.error" class="toast" role="alert" @click="store.clearError()">{{ store.error }}</div>
+  <Transition name="notice">
+    <div v-if="notice && !store.error" class="notice" role="status">{{ notice }}</div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -89,5 +93,30 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   color: #fff;
   box-shadow: var(--shadow);
   cursor: pointer;
+}
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 200;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(30, 30, 30, 0.85);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.notice-enter-active,
+.notice-leave-active {
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.notice-enter-from,
+.notice-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
 }
 </style>

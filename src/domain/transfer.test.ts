@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addLabelGroup,
+  checkBoardJson,
   createTemplateFromBoard,
   exportBackup,
   exportBoard,
@@ -76,6 +77,65 @@ describe('JSON 내보내기·가져오기', () => {
     expect(() => importBoardData({ board: { name: 'x' } })).toThrow(/보드 정보/)
     const broken = JSON.parse(JSON.stringify(d))
     broken.nodes[0].laneId = 'nope'
-    expect(() => importBoardData(broken)).toThrow(/찾을 수 없습니다/)
+    expect(() => importBoardData(broken)).toThrow(/laneId가 lanes에 없습니다/)
+  })
+})
+
+describe('JSON 편집 적용 검사', () => {
+  const text = (v: unknown) => JSON.stringify(v, null, 2)
+
+  it('내보낸 JSON을 고쳐 넣으면 지금 보드의 id를 유지한 채 바뀐 내용이 반영된다', () => {
+    const d = build(['A', 'B'], [['a', 'b'], ['c']])
+    const file = exportBoard(d)
+    file.data.nodes.find((n) => n.id === 'a')!.name = '고친 이름'
+    file.data.nodes.push({ ...file.data.nodes[0], id: '', name: '새 작업', slotId: d.board.slotOrder[1], laneId: d.lanes[1].id })
+    const r = checkBoardJson(text(file), d)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    assertInvariants(r.data)
+    expect(r.data.board.id).toBe(d.board.id)
+    expect(r.data.board.createdAt).toBe(d.board.createdAt)
+    expect(r.data.lanes.map((l) => l.id)).toEqual(d.lanes.map((l) => l.id))
+    expect(r.data.nodes.find((n) => n.id === 'a')!.name).toBe('고친 이름')
+    const added = r.data.nodes.find((n) => n.name === '새 작업')!
+    expect(added.id).not.toBe('')
+  })
+
+  it('문법이 깨지면 줄 번호와 원문 이유를 돌려준다', () => {
+    const d = build(['A'], [['a']])
+    const r = checkBoardJson('{\n  "board": {\n    "name": "x",,\n  }\n}', d)
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.line).toBe(3)
+      expect(r.reason).not.toMatch(/\n/)
+    }
+  })
+
+  it('규칙 위반도 문제가 있는 항목의 줄 번호를 알려 준다', () => {
+    const d = build(['A'], [['a'], ['b']])
+    const f = exportBoard(d)
+    f.data.nodes[1].laneId = 'nope'
+    const json = text(f)
+    const r = checkBoardJson(json, d)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    const expected = json.split('\n').findIndex((l) => l.includes('"laneId": "nope"')) + 1
+    expect(r.line).toBe(expected)
+    expect(r.reason.startsWith(`${expected}번째 줄: `)).toBe(true)
+  })
+
+  it('규칙에 어긋나면 어느 항목이 왜 틀렸는지 알려 준다', () => {
+    const d = build(['A'], [['a'], ['b']])
+    const reason = (mutate: (f: ReturnType<typeof exportBoard>) => void) => {
+      const f = exportBoard(structuredClone(d))
+      mutate(f)
+      const r = checkBoardJson(text(f), d)
+      return r.ok ? '' : r.reason
+    }
+    expect(reason((f) => (f.data.nodes[1].laneId = 'nope'))).toMatch(/nodes\[1\] "b"의 laneId가 lanes에 없습니다/)
+    expect(reason((f) => (f.data.nodes[1].slotId = f.data.nodes[0].slotId))).toMatch(/같은 칸/)
+    expect(reason((f) => (f.data.nodes[1].id = f.data.nodes[0].id))).toMatch(/두 번/)
+    expect(reason((f) => f.data.lanes.push({ ...f.data.lanes[0], id: 'L2' }))).toMatch(/카테고리 이름 "A"이 두 번/)
+    expect(reason((f) => (f.data.nodes[0].tags = ['1', '2', '3', '4', '5', '6']))).toMatch(/태그가 5개를 넘습니다/)
   })
 })

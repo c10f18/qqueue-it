@@ -6,6 +6,7 @@ import ListView from '../components/ListView.vue'
 import QueueGraph from '../components/QueueGraph.vue'
 import Timetable from '../components/Timetable.vue'
 import { DOCK_LAYOUTS, LAYOUTS, defaultLayout, type EditLayout } from '../composables/editLayout'
+import { copyText } from '../composables/notice'
 import { navigate } from '../composables/useRoute'
 import {
   DomainError,
@@ -61,9 +62,10 @@ function resetAll() {
 const menuOpen = ref(false)
 const viewGraph = ref<InstanceType<typeof QueueGraph> | null>(null)
 const importInput = ref<HTMLInputElement | null>(null)
-type ExportKind = 'json' | 'xlsx' | 'pdf' | 'png' | 'svg'
+type ExportKind = 'json' | 'json-copy' | 'xlsx' | 'pdf' | 'png' | 'svg'
 const EXPORTS: { kind: ExportKind; label: string; hint: string }[] = [
   { kind: 'json', label: 'JSON', hint: '보드 전체' },
+  { kind: 'json-copy', label: 'JSON 복사', hint: '클립보드로' },
   { kind: 'xlsx', label: 'Excel', hint: '작업 목록 표' },
   { kind: 'pdf', label: 'PDF', hint: '큐 그래프 이미지' },
   { kind: 'png', label: 'PNG', hint: '큐 그래프 이미지' },
@@ -90,6 +92,8 @@ async function doExport(kind: ExportKind) {
     if (kind === 'json') {
       const text = JSON.stringify(exportBoard(board), null, 2)
       saveBlob(new Blob([text], { type: 'application/json' }), `${name}.json`)
+    } else if (kind === 'json-copy') {
+      await copyText(JSON.stringify(exportBoard(board), null, 2))
     } else if (kind === 'xlsx') {
       saveBlob(boardToXlsx(board), `${name}.xlsx`)
     } else if (kind === 'svg') {
@@ -155,7 +159,7 @@ function onDocDown(e: PointerEvent) {
   const target = e.target as HTMLElement
   if (menuOpen.value && !target.closest('.menu-wrap')) menuOpen.value = false
   if (!panel.value) return
-  if (target.closest('.side-panel .dialog, [data-panel-toggle]')) return
+  if (target.closest('.side-panel .dialog, [data-panel-toggle], [data-panel-keep]')) return
   panel.value = null
 }
 function togglePanel(name: 'settings') {
@@ -294,7 +298,7 @@ onUnmounted(() => {
         <button class="icon-btn" :disabled="!store.canUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" @click="store.undo()"><AppIcon name="undo" /></button>
         <button class="icon-btn" :disabled="!store.canRedo" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행" @click="store.redo()"><AppIcon name="redo" /></button>
 
-        <button class="btn" data-panel-toggle title="테마·그래프·작업·라벨·라인·레이아웃 설정" @click="togglePanel('settings')"><AppIcon name="settings" /> 설정</button>
+        <button class="btn" data-panel-toggle title="테마·그래프·작업·라벨·라인·레이아웃·JSON 설정" @click="togglePanel('settings')"><AppIcon name="settings" /> 설정</button>
 
         <span v-if="inactiveLanes.length" class="inactive">
           <span class="muted">숨긴 카테고리</span>
