@@ -35,7 +35,8 @@ describe('그릴 목록', () => {
     expect(shapes[0]).toMatchObject({ kind: 'text', text: 'A' })
     expect(shapes[1].kind).toBe('line')
     expect(shapes[2]).toMatchObject({ kind: 'poly', closed: true })
-    expect(texts(shapes)).toEqual(['A', 'a', 'b'])
+    // 노드마다 원 안의 첫 글자, 이름 라벨 순
+    expect(texts(shapes)).toEqual(['A', 'a', 'a', 'b', 'b'])
   })
 
   it('백분율을 쓰지 않으면 진행률 링과 % 글자가 없다', () => {
@@ -72,9 +73,21 @@ describe('그릴 목록', () => {
     let d = build(['A'], [['a']])
     const g2 = addLabelGroup(d)
     d = setNodeLabel(g2.data, 'a', g2.id!, '메모').data
-    expect(texts(buildScene(input(d))).slice(1)).toEqual(['메모', 'a'])
+    expect(texts(buildScene(input(d))).slice(2)).toEqual(['메모', 'a'])
     d = updateLabelGroup(d, g2.id!, { visible: false }).data
     expect(texts(buildScene(input(d)))).not.toContain('메모')
+  })
+
+  it('아이콘이 없으면 공백을 뺀 이름의 첫 글자를 원 안에 넣고, 아이콘·이미지·완료 표시가 우선한다', () => {
+    let d = build(['A'], [['a']])
+    const glyph = (data: typeof d) => texts(buildScene(input(data, { showLabels: false })))
+    d = updateNode(d, 'a', { name: '  영어 단어' }).data
+    expect(glyph(d)).toEqual(['A', '영'])
+    d = updateNode(d, 'a', { name: ' 👩‍💻 코딩' }).data
+    expect(glyph(d)).toEqual(['A', '👩‍💻'])
+    expect(glyph(updateNode(d, 'a', { icon: '📚' }).data)).toEqual(['A', '📚'])
+    expect(glyph(updateNode(d, 'a', { image: 'data:image/png;base64,AA' }).data)).toEqual(['A'])
+    expect(glyph(updateNode(d, 'a', { progress: 100 }).data)).not.toContain('👩‍💻')
   })
 
   it('선택한 노드와 이어진 화살표는 강조색이 된다', () => {
